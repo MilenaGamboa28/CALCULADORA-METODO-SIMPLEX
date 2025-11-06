@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calculadora Método Simplex</title>
+    
+<style>
+  body {
+    font-family: "IBM Plex Serif", serif;
+    background-color: #1a95a0ff;
+    color: #333;
+    max-width: 900px;
+    margin: 20px auto;
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  }
+
+  h1 {
+    color: #ffffff;
+    text-align: center;
+    margin-bottom: 20px;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+  }
+
+  label {
+    display: block;
+    margin-bottom: 5px;
+  }
+
+  input[type="number"],
+  select {
+    width: 125px;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    margin-right: 10px;
+    margin-bottom: 10px;
+  }
+
+  button {
+    background-color: #0d7680;  /* Azul más oscuro */
+    color: white;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+    margin-top: 10px;
+    transition: background-color 0.3s;
+  }
+
+  button:hover {
+    background-color: #09545c;  /* Azul aún más oscuro */
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+  }
+
+  th,
+  td {
+    border: 1px solid #ccc;
+    padding: 10px;
+    text-align: center;
+  }
+
+  th {
+    background-color: #0d7680;  /* Azul más oscuro */
+    color: white;
+  }
+
+  #solution {
+    margin-top: 20px;
+    font-weight: bold;
+    background-color: #d1eef1;  /* Azul muy claro */
+    padding: 15px;
+    border-radius: 4px;
+    border-left: 4px solid #0d7680;
+  }
+
+  #input-section {
+    background-color: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  }
+
+  .input-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+  }
+
+  .input-group {
+    display: flex;
+    align-items: center;
+    margin-right: 20px;
+  }
+
+  .input-group:last-child {
+    margin-right: 0;
+  }
+
+  .centered-button {
+    display: block;
+    margin: 15px auto;
+  }
+
+  .pivot {
+    background-color: #ffcc00;  /* Amarillo para destacar */
+    font-weight: bold;
+  }
+
+  .optimal-value {
+    background-color: #0d7680;  /* Azul más oscuro */
+    color: white;
+    font-weight: bold;
+  }
+  
+  h3 {
+    color: #0d7680;  /* Azul más oscuro para títulos */
+    margin-top: 15px;
+    margin-bottom: 10px;
+  }
+</style>
+
+  </head>
+  <body>
+    <h1>Calculadora Método Simplex</h1>
+    <div id="input-section">
+      <div class="input-row">
+        <div class="input-group">
+          <label for="optimization-type">Tipo de optimización:</label>
+          <select id="optimization-type">
+            <option value="max">Maximizar</option>
+            <option value="min">Minimizar</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="num-variables">Número de variables:</label>
+          <input type="number" id="num-variables" min="1" value="2" />
+        </div>
+        <div class="input-group">
+          <label for="num-constraints">Número de restricciones:</label>
+          <input type="number" id="num-constraints" min="1" value="2" />
+        </div>
+        <button onclick="generateInputs()">Generar campos</button>
+      </div>
+      <div class="input-row"></div>
+      <div id="input-fields"></div>
+      <button onclick="solveSimplex()" class="centered-button">Resolver</button>
+    </div>
+    <div id="output-section">
+      <div id="tableaux"></div>
+      <div id="solution"></div>
+    </div>
+
+    <script>
+      let numVariables, numConstraints;
+      let tableau = [];
+      let tableaux = [];
+      let isMaximization;
+
+      function generateInputs() {
+        numVariables = parseInt(document.getElementById("num-variables").value);
+        numConstraints = parseInt(
+          document.getElementById("num-constraints").value
+        );
+        isMaximization =
+          document.getElementById("optimization-type").value === "max";
+        const inputFields = document.getElementById("input-fields");
+        const resolverButton = document.querySelector(
+          'button[onclick="solveSimplex()"]'
+        );
+        inputFields.parentNode.insertBefore(
+          resolverButton,
+          inputFields.nextSibling
+        );
+        resolverButton.classList.add("centered-button");
+
+        inputFields.innerHTML = "";
+
+        // Función objetivo
+        let objectiveFunction = `<h3>Función Objetivo (${
+          isMaximization ? "Maximizar" : "Minimizar"
+        }):</h3>`;
+        for (let i = 1; i <= numVariables; i++) {
+          objectiveFunction += `<input type="number" id="obj-${i}" placeholder="x${i}">`;
+          if (i < numVariables) objectiveFunction += " + ";
+        }
+        inputFields.innerHTML += objectiveFunction;
+
+        // Restricciones
+        for (let i = 1; i <= numConstraints; i++) {
+          let constraint = `<h3>Restricción ${i}:</h3>`;
+          for (let j = 1; j <= numVariables; j++) {
+            constraint += `<input type="number" id="cons-${i}-${j}" placeholder="x${j}">`;
+            if (j < numVariables) constraint += " + ";
+          }
+          constraint += `
+                    <select id="op-${i}">
+                        <option value="≤">≤</option>
+                        <option value="≥">≥</option>
+                        <option value="=">=</option>
+                    </select>
+                    <input type="number" id="rhs-${i}" placeholder="b${i}">
+                `;
+          inputFields.innerHTML += constraint;
+        }
+      }
+
+      function validateInputs() {
+        for (let i = 1; i <= numVariables; i++) {
+          if (document.getElementById(`obj-${i}`).value === "") return false;
+        }
+        for (let i = 1; i <= numConstraints; i++) {
+          for (let j = 1; j <= numVariables; j++) {
+            if (document.getElementById(`cons-${i}-${j}`).value === "")
+              return false;
+          }
+          if (document.getElementById(`rhs-${i}`).value === "") return false;
+        }
+        return true;
+      }
+
+      function solveSimplex() {
+        if (document.getElementById("input-fields").children.length === 0) {
+          alert("Por favor, genera los campos de entrada primero.");
+          return;
+        }
+
+        numVariables = parseInt(document.getElementById("num-variables").value);
+        numConstraints = parseInt(
+          document.getElementById("num-constraints").value
+        );
+        isMaximization =
+          document.getElementById("optimization-type").value === "max";
+
+        if (!validateInputs()) {
+          alert("Por favor, llena todos los campos antes de resolver.");
+          return;
+        }
+
+        setupTableau();
+        console.log("Tableau inicial:", tableau); // Para depuración
+
+        if (!Array.isArray(tableau) || tableau.length === 0) {
+          console.error("Falló la inicialización del tableau");
+          alert(
+            "Hubo un error al inicializar el tableau. Por favor, verifica tus entradas."
+          );
+          return;
+        }
+
+        tableaux = [];
+        tableaux.push(JSON.parse(JSON.stringify(tableau)));
+
+        while (!isOptimal()) {
+          let pivotColumn = findPivotColumn(tableau);
+          if (pivotColumn === -1) {
+            console.error("No se pudo encontrar una columna pivote válida");
+            break;
+          }
+          let pivotRow = findPivotRow(tableau, pivotColumn);
+          if (pivotRow === -1) {
+            console.error("No se pudo encontrar una fila pivote válida");
+            break;
+          }
+          pivot(pivotRow, pivotColumn);
+          tableaux.push(JSON.parse(JSON.stringify(tableau)));
+        }
+
+        displayTableaux();
+        displaySolution();
+      }
+
+      function setupTableau() {
+        tableau = [];
+        let costRow = [0];
+        for (let i = 1; i <= numVariables; i++) {
+          let coeff =
+            parseFloat(document.getElementById(`obj-${i}`).value) || 0;
+          costRow.push(isMaximization ? -coeff : coeff);
+        }
+        for (let i = 0; i < numConstraints; i++) {
+          costRow.push(0);
+        }
+        costRow.push(0); // Agregar el valor del RHS en la última columna de la función objetivo
+        tableau.push(costRow);
+
+        for (let i = 1; i <= numConstraints; i++) {
+          let row = [i + numVariables];
+          let operator = document.getElementById(`op-${i}`).value;
+          for (let j = 1; j <= numVariables; j++) {
+            row.push(
+              parseFloat(document.getElementById(`cons-${i}-${j}`).value) || 0
+            );
+          }
+          for (let j = 1; j <= numConstraints; j++) {
+            row.push(i === j ? (operator === "≥" ? -1 : 1) : 0);
+          }
+          row.push(parseFloat(document.getElementById(`rhs-${i}`).value) || 0);
+          tableau.push(row);
+        }
+      }
+
+      function isOptimal() {
+        return Math.min(...tableau[0].slice(1, -1)) >= 0;
+      }
+
+      function findPivotColumn() {
+        return tableau[0].indexOf(Math.min(...tableau[0].slice(1, -1)));
+      }
+
+      function findPivotRow(pivotColumn) {
+        let ratios = tableau
+          .slice(1)
+          .map((row) => row[row.length - 1] / row[pivotColumn]);
+        let minRatio = Math.min(...ratios.filter((r) => r > 0 && isFinite(r)));
+        return ratios.indexOf(minRatio) + 1;
+      }
+
+      function pivot(pivotRow, pivotColumn) {
+        let pivotValue = tableau[pivotRow][pivotColumn];
+        tableau[pivotRow] = tableau[pivotRow].map(
+          (value) => value / pivotValue
+        );
+
+        for (let i = 0; i < tableau.length; i++) {
+          if (i !== pivotRow) {
+            let factor = tableau[i][pivotColumn];
+            tableau[i] = tableau[i].map(
+              (value, index) => value - factor * tableau[pivotRow][index]
+            );
+          }
+        }
+
+        // Actualizar la columna Base con la nueva variable básica
+        tableau[pivotRow][0] = pivotColumn; // pivotColumn es la nueva variable básica
+      }
+
+      function findPivotColumn(tableau) {
+        if (
+          !Array.isArray(tableau) ||
+          tableau.length === 0 ||
+          !Array.isArray(tableau[0])
+        ) {
+          console.error("Tableau inválido en findPivotColumn", tableau);
+          return -1;
+        }
+        let firstRow = tableau[0];
+        if (firstRow.length < 2) {
+          console.error(
+            "La primera fila del tableau es demasiado corta",
+            firstRow
+          );
+          return -1;
+        }
+        return firstRow.indexOf(Math.min(...firstRow.slice(1, -1)));
+      }
+
+      function findPivotRow(tableau, pivotColumn) {
+        if (!Array.isArray(tableau) || tableau.length < 2) {
+          console.error("Tableau inválido en findPivotRow", tableau);
+          return -1;
+        }
+        let ratios = tableau.slice(1).map((row) => {
+          if (!Array.isArray(row) || row.length <= pivotColumn) {
+            console.error("Fila inválida en findPivotRow", row);
+            return Infinity;
+          }
+          return row[row.length - 1] / row[pivotColumn];
+        });
+        let validRatios = ratios.filter((r) => r > 0 && isFinite(r));
+        if (validRatios.length === 0) {
+          console.error("No se encontraron ratios válidos", ratios);
+          return -1;
+        }
+        let minRatio = Math.min(...validRatios);
+        return ratios.indexOf(minRatio) + 1;
+      }
+
+      function displayTableaux() {
+        const tableauxDiv = document.getElementById("tableaux");
+        tableauxDiv.innerHTML = "";
+
+        tableaux.forEach((tableau, index) => {
+          tableauxDiv.innerHTML += `<h3>Iteración ${index}:</h3>`;
+          let table = "<table><tr><th>Base</th>";
+          for (let i = 1; i <= numVariables; i++) {
+            table += `<th>x${i}</th>`;
+          }
+          for (let i = 1; i <= numConstraints; i++) {
+            table += `<th>s${i}</th>`;
+          }
+          table += "<th>RHS</th></tr>";
+
+          let pivotRow = -1;
+          let pivotCol = -1;
+          if (index < tableaux.length - 1) {
+            pivotCol = findPivotColumn(tableau);
+            pivotRow = findPivotRow(tableau, pivotCol);
+          }
+
+          tableau.slice(1).forEach((row, rowIndex) => {
+            table += "<tr>";
+            let baseVariable = "s" + (rowIndex + 1);
+            for (let i = 1; i <= numVariables; i++) {
+              if (
+                row[i] === 1 &&
+                row.slice(1, numVariables + 1).filter((val) => val !== 0)
+                  .length === 1
+              ) {
+                baseVariable = "x" + i;
+                break;
+              }
+            }
+            table += `<td>${baseVariable}</td>`;
+            row.slice(1).forEach((value, colIndex) => {
+              let cellClass =
+                rowIndex + 1 === pivotRow && colIndex + 1 === pivotCol
+                  ? "pivot"
+                  : "";
+              table += `<td class="${cellClass}">${value.toFixed(2)}</td>`;
+            });
+            table += "</tr>";
+          });
+
+          let zRow = tableau[0];
+          table += "<tr><td>Z</td>";
+          zRow.slice(1).forEach((value, index) => {
+            let cellClass =
+              index === zRow.length - 2 &&
+              tableaux.indexOf(tableau) === tableaux.length - 1
+                ? "optimal-value"
+                : "";
+            table += `<td class="${cellClass}">${value.toFixed(2)}</td>`;
+          });
+          table += "</tr>";
+
+          table += "</table>";
+          tableauxDiv.innerHTML += table;
+        });
+      }
+
+      function displaySolution() {
+        const solutionDiv = document.getElementById("solution");
+        let solution = "";
+        let values = Array(numVariables + numConstraints).fill(0);
+
+        tableau.slice(1).forEach((row, rowIndex) => {
+          let basicVarIndex = row
+            .slice(1, numVariables + numConstraints + 1)
+            .findIndex((val) => Math.abs(val - 1) < 1e-6);
+          if (basicVarIndex !== -1) {
+            values[basicVarIndex] = row[row.length - 1];
+          }
+        });
+
+        solution = `Solución óptima encontrada:<br>`;
+        for (let i = 0; i < numVariables; i++) {
+          solution += `x${i + 1} = ${values[i].toFixed(1)}<br>`;
+        }
+        for (let i = 0; i < numConstraints; i++) {
+          solution += `s${i + 1} = ${values[numVariables + i].toFixed(1)}<br>`;
+        }
+        solution += `Valor óptimo de la función objetivo: ${Math.abs(
+          tableau[0][tableau[0].length - 1]
+        ).toFixed(1)}`;
+        solutionDiv.innerHTML = solution;
+      }
+    </script>
+  </body>
+</html>
